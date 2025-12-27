@@ -99,30 +99,33 @@ def mel_spectrogram_torch(
         print("max value is ", torch.max(y))
 
     global mel_basis, hann_window
-    dtype_device = str(y.dtype) + "_" + str(y.device)
-    fmax_dtype_device = str(fmax) + "_" + dtype_device
-    wnsize_dtype_device = str(win_size) + "_" + dtype_device
-    if fmax_dtype_device not in mel_basis:
+    orig_device = y.device
+    dtype_cpu = str(y.dtype) + "_cpu"
+    fmax_dtype_cpu = str(fmax) + "_" + dtype_cpu
+    wnsize_dtype_cpu = str(win_size) + "_" + dtype_cpu
+
+    if fmax_dtype_cpu not in mel_basis:
         mel = librosa_mel_fn(
             sr=sampling_rate, n_fft=n_fft, n_mels=num_mels, fmin=fmin, fmax=fmax
         )
-        mel_basis[fmax_dtype_device] = torch.from_numpy(mel).type_as(y)
-    if wnsize_dtype_device not in hann_window:
-        hann_window[wnsize_dtype_device] = torch.hann_window(win_size).type_as(y)
+        mel_basis[fmax_dtype_cpu] = torch.from_numpy(mel).type_as(y).cpu()
+    if wnsize_dtype_cpu not in hann_window:
+        hann_window[wnsize_dtype_cpu] = torch.hann_window(win_size).type_as(y).cpu()
 
-    y = torch.nn.functional.pad(
-        y.unsqueeze(1),
+    y_cpu = torch.nn.functional.pad(
+        y.cpu().unsqueeze(1),
         (int((n_fft - hop_size) / 2), int((n_fft - hop_size) / 2)),
         mode="reflect",
     )
-    y = y.squeeze(1)
+    y_cpu = y_cpu.squeeze(1)
+
     spec = torch.view_as_real(
         torch.stft(
-            y,
+            y_cpu,
             n_fft,
             hop_length=hop_size,
             win_length=win_size,
-            window=hann_window[wnsize_dtype_device],
+            window=hann_window[wnsize_dtype_cpu],
             center=center,
             pad_mode="reflect",
             normalized=False,
@@ -133,7 +136,7 @@ def mel_spectrogram_torch(
 
     spec = torch.sqrt(spec.pow(2).sum(-1) + 1e-6)
 
-    spec = torch.matmul(mel_basis[fmax_dtype_device], spec)
+    spec = torch.matmul(mel_basis[fmax_dtype_cpu], spec)
     spec = spectral_normalize_torch(spec)
 
-    return spec
+    return spec.to(orig_device)

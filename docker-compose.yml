@@ -1,0 +1,10 @@
+version: "3.9"
+
+services:
+  piper-build:
+    build:
+      context: .
+      dockerfile: Dockerfile.ubuntu
+    volumes:
+      - ./dist:/hostdist
+    command: bash -c "cp /opt/piper/piper_*.tar.gz /hostdist/ && ls -l /hostdist"

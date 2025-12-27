@@ -1,0 +1,31 @@
+FROM ubuntu:22.04 as build
+ARG TARGETARCH
+ARG TARGETVARIANT
+
+ENV LANG=C.UTF-8
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install --yes --no-install-recommends \
+        build-essential cmake ca-certificates curl pkg-config git && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY ./ ./
+RUN cmake -Bbuild -DCMAKE_INSTALL_PREFIX=install
+RUN cmake --build build --config Release
+RUN cmake --install build
+
+# Smoke test to ensure the binary runs
+RUN ./build/piper --help
+
+# Package build outputs, preserving symlinks
+WORKDIR /dist
+RUN mkdir -p piper && \
+    cp -dR /build/install/* ./piper/ && \
+    tar -czf "piper_${TARGETARCH:-amd64}${TARGETVARIANT:-}.tar.gz" piper/
+
+FROM ubuntu:22.04 as release
+WORKDIR /opt/piper
+COPY --from=build /dist/piper_*.tar.gz ./
+CMD ["bash"]
